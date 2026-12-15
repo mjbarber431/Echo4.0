@@ -7,7 +7,8 @@ import { notesToPlace } from '../lib/placeAll'
 import { buildQueue, chartNotes, chartStatus, plansToChart } from '@shared/queue'
 import { useStore } from '../store'
 import { relativeDay } from '../lib/util'
-import { Avatar, Button, Kbd } from '../components/ui'
+import { TaskRow } from '../components/TaskRow'
+import { Button, Kbd } from '../components/ui'
 import { PlaceBatchCard } from '../components/PlaceBatchCard'
 
 /**
@@ -26,6 +27,7 @@ export function ChartingView() {
   // Notes still waiting their turn in a batch show in the batch, not twice.
   const inBatch = new Set(placeBatch && !placeBatch.done ? placeBatch.items.map((i) => i.noteId) : [])
   const list = chartNotes(q).filter((n) => !inBatch.has(n.id))
+  const reviewCount = list.filter((n) => n.status === 'draft').length
   const writing = q.writing.length
   const ehrs = usableEhrs(settings.ehrs)
   const charted = charting ? notes.filter((n) => charting.includes(n.id)) : []
@@ -38,6 +40,11 @@ export function ChartingView() {
     <div className="page">
       <header className="page-head drag">
         <h1 className="page-title">Charting</h1>
+        {(list.length > 0 || plans.length > 0) && <div className="chart-summary">
+          {reviewCount > 0 && <span>{reviewCount} to review</span>}
+          {list.length > reviewCount && <span>{list.length - reviewCount} to transfer</span>}
+          {plans.length > 0 && <span>{plans.length} treatment {plans.length === 1 ? 'plan' : 'plans'}</span>}
+        </div>}
         <div className="head-actions no-drag">
           {ehrs.length > 0 && (
             <Button size="sm" variant="ghost" icon={<ExternalLink size={14} />} onClick={() => void openEhrs()} title="⌥⌘E">
@@ -52,15 +59,15 @@ export function ChartingView() {
         ) : (
           <section className="chart-start-card">
             <div className="grow">
-              <h2>{list.length ? `${list.length} note${list.length === 1 ? '' : 's'} to chart` : 'Nothing to chart'}</h2>
+              <h2>{list.length ? `${list.length} note${list.length === 1 ? '' : 's'} to chart` : plans.length ? 'No pending notes' : 'Nothing to chart'}</h2>
               <p className="muted small">
                 {list.length
-                  ? `Go through them one at a time${ehrs.length ? ', each with its EHR beside Echo' : ''}.`
+                  ? `Start with the first note or select one below${ehrs.length && settings.ehrOpenOnChart !== false ? '. Echo opens its EHR alongside' : ''}.`
                   : writing
                     ? 'Notes still writing will be ready to chart when they’re done.'
-                    : 'Every note is finalized and in the EHR.'}
+                    : plans.length ? 'Choose a treatment plan below to chart it.' : 'No notes are waiting for review or transfer.'}
                 {writing > 0 && list.length > 0 && ` ${writing} more writing.`}
-                {placeable.length > 0 && ` Or, from there, let the Navigator chart ${placeable.length === 1 ? 'it' : `all ${placeable.length}`} while you step away, and sign them when you’re back.`}
+                {placeable.length > 0 && ` The Navigator can chart ${placeable.length} for your signature.`}
               </p>
             </div>
             <div className="chart-start-actions">
@@ -86,20 +93,22 @@ export function ChartingView() {
 
         {list.length > 0 && (
           <section className="today-section">
-            <h2>Notes</h2>
+            <h2>Notes <span>{list.length}</span></h2>
             <div className="list-card">
               {list.map((n) => {
                 const c = byId.get(n.clientId)!
                 const draft = n.status === 'draft'
                 return (
-                  <div key={n.id} className="list-row" role="button" onClick={() => startCharting(n.id)} title="Start charting here">
-                    {draft ? <FileText size={16} className="accent" /> : <CheckCircle2 size={16} className="warn" />}
-                    <Avatar id={c.id} name={c.name} size={24} />
-                    <span className="grow">
-                      <b>{c.name}</b> · {NOTE_TYPE_LABEL[n.type]} <span className="muted">{draft ? 'to review' : 'finalized, not in the EHR yet'}</span>
-                    </span>
-                    <span className="muted small">{relativeDay(n.session.date, today)}</span>
-                  </div>
+                  <TaskRow
+                    key={n.id}
+                    client={c}
+                    onOpen={() => startCharting(n.id)}
+                    title="Start charting here"
+                    icon={draft ? <FileText size={16} className="accent" /> : <CheckCircle2 size={16} className="ok" />}
+                    aside={<span className="muted small">{relativeDay(n.session.date, today)}</span>}
+                  >
+                    {NOTE_TYPE_LABEL[n.type]} <span className={draft ? 'chip chip-draft' : 'chip chip-warn'}>{draft ? 'To review' : 'To transfer'}</span>
+                  </TaskRow>
                 )
               })}
             </div>
@@ -107,30 +116,30 @@ export function ChartingView() {
         )}
         {plans.length > 0 && (
           <section className="today-section">
-            <h2>Treatment plans</h2>
+            <h2>Treatment plans <span>{plans.length}</span></h2>
             <div className="list-card">
               {plans.map((c) => {
                 const ehr = ehrForClient(c, settings.ehrs)
                 return (
-                  <div key={c.id} className="list-row" role="button" onClick={() => navigate({ view: 'chart-plan', clientId: c.id, from: 'charting' })} title="Chart this plan">
-                    <Target size={16} className="accent" />
-                    <Avatar id={c.id} name={c.name} size={24} />
-                    <span className="grow">
-                      <b>{c.name}</b> · <span className="muted">new treatment plan, not in the EHR yet</span>
-                    </span>
-                    <span className="muted small">{ehr ? ehr.name : 'No EHR chosen'}</span>
-                    <button
-                      className="icon-btn"
-                      title="Don’t chart this plan"
-                      aria-label="Don’t chart this plan"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        saveClient({ ...c, planChartDue: false })
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
+                  <TaskRow
+                    key={c.id}
+                    client={c}
+                    onOpen={() => navigate({ view: 'chart-plan', clientId: c.id, from: 'charting' })}
+                    title="Chart this plan"
+                    icon={<Target size={16} className="accent" />}
+                    aside={
+                      <button
+                        className="icon-btn"
+                        title="Don’t chart this plan"
+                        aria-label={`Don’t chart the plan for ${c.name}`}
+                        onClick={() => saveClient({ ...c, planChartDue: false })}
+                      >
+                        <X size={14} />
+                      </button>
+                    }
+                  >
+                    Treatment plan · {ehr ? ehr.name : 'No EHR chosen'}
+                  </TaskRow>
                 )
               })}
             </div>

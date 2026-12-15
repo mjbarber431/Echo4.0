@@ -1,33 +1,37 @@
-import { UserPlus } from 'lucide-react'
+import { CalendarDays, NotebookPen, UserPlus } from 'lucide-react'
 import { todayISO } from '@shared/compliance'
 import { useStore } from '../store'
 import { longDate } from '../lib/util'
-import { Button } from '../components/ui'
-import { QueueSections, useQueueTotal } from './Queue'
+import { Button, Kbd } from '../components/ui'
+import { QueueSections, type QueuePosition } from './Queue'
 
-/** Clients, the home tab: the queue across every client. The client list is on the left. */
-export function ClientsView({ onNewClient }: { onNewClient(): void }) {
+export function ClientsView({ position, onNewClient, onNewNote }: { position: QueuePosition; onNewClient(): void; onNewNote(): void }) {
   const { clients } = useStore()
-  const total = useQueueTotal()
+  const canStart = clients.some((c) => c.status === 'active')
 
   return (
     <div className="page today">
-      <header className="page-head drag" />
       <div className="today-body">
-        <div className="today-hero">
-          <p className="eyebrow">{longDate(todayISO())}</p>
-          <h1 className="display">{total ? `${total} to do.` : 'All caught up.'}</h1>
-        </div>
-        {clients.length === 0 ? (
-          <div className="start-empty">
-            <p className="muted">Add a client to begin. All Echo needs is a name.</p>
-            <Button variant="primary" icon={<UserPlus size={15} />} onClick={onNewClient}>
-              Add your first client
+        <header className="today-hero">
+          <p><CalendarDays size={15} /> {longDate(todayISO())}</p>
+          <h1>{clients.length ? 'Work queue' : 'Welcome to Echo'}</h1>
+          {canStart ? (
+            <Button variant="primary" icon={<NotebookPen size={16} />} onClick={onNewNote}>
+              New note <Kbd>⌘N</Kbd>
             </Button>
+          ) : (
+            <Button variant="primary" icon={<UserPlus size={16} />} onClick={onNewClient}>
+              {clients.length ? 'Add a client' : 'Add your first client'}
+            </Button>
+          )}
+        </header>
+        {!clients.length && (
+          <div className="start-empty">
+            <h2>Start with a name</h2>
+            <p className="muted">Add a client to begin an intake or treatment plan. Drafts and notes ready for review will appear here.</p>
           </div>
-        ) : (
-          <QueueSections />
         )}
+        <QueueSections position={position} />
       </div>
     </div>
   )

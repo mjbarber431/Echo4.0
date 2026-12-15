@@ -4,6 +4,7 @@ import { App } from './App'
 import { PresentApp } from './Present'
 import { StoreProvider } from './store'
 import './styles.css'
+import './workspace.css'
 
 // The presentation window loads this page too, with a bridge to its one document only.
 if (window.echoPresent) {

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Download, History, KeyRound, Loader2, PlugZap, ShieldCheck, Upload } from 'lucide-react'
+import { useRef, useEffect, useState } from 'react'
+import { SlidersHorizontal, Mic, Monitor, Sparkles, Download, History, KeyRound, Loader2, PlugZap, ShieldCheck, Upload } from 'lucide-react'
 import { LOCAL_MODEL, TRANSCRIBE_MODELS, WRITING_MODELS, type NoteFormat, type ReasoningEffort, type Settings, type TranscriberStatus } from '@shared/types'
 import { useStore } from '../store'
 import { BackupModal } from '../components/BackupModal'
@@ -9,13 +9,21 @@ import { IphoneSettings } from '../components/IphoneSettings'
 import { EhrSettings } from '../components/EhrSettings'
 
 const SETTINGS_TABS = [
-  ['general', 'General'],
-  ['claude', 'Claude'],
-  ['dictation', 'Dictation'],
-  ['ehrs', 'EHRs'],
-  ['privacy', 'Privacy & data']
+  ['general', 'General', SlidersHorizontal],
+  ['claude', 'Claude', Sparkles],
+  ['dictation', 'Dictation', Mic],
+  ['ehrs', 'EHRs', Monitor],
+  ['privacy', 'Privacy & data', ShieldCheck]
 ] as const
 type SettingsTab = (typeof SETTINGS_TABS)[number][0]
+
+const sections: Record<SettingsTab, string[]> = {
+  general: ['Profile', 'Note defaults'],
+  claude: ['API key & writing model', 'Local model'],
+  dictation: ['Speech & vocabulary', 'iPhone pairing'],
+  ehrs: ['Websites & windows', 'EHR Navigator', 'Copy options'],
+  privacy: ['Touch ID & backups']
+}
 
 /** The tab Settings opens on: the last one used, while Echo is open. */
 let lastTab: SettingsTab = 'general'
@@ -23,7 +31,9 @@ let lastTab: SettingsTab = 'general'
 export function SettingsView() {
   const { settings, saveSettings, setApiKey, toast } = useStore()
   const [tab, setTab] = useState<SettingsTab>(lastTab)
+  const content = useRef<HTMLDivElement>(null)
   const pickTab = (t: SettingsTab) => {
+    content.current?.scrollTo(0, 0)
     lastTab = t
     setTab(t)
   }
@@ -54,22 +64,30 @@ export function SettingsView() {
   }
 
   return (
-    <div className="page">
+    <div className="page preferences">
       <header className="page-head drag">
         <h1 className="page-title">Settings</h1>
       </header>
-      <nav className="tabs settings-tabs">
-        {SETTINGS_TABS.map(([key, label]) => (
-          <button key={key} className={tab === key ? 'on' : ''} onClick={() => pickTab(key)}>
-            {label}
-          </button>
+      <nav className="settings-tabs" aria-label="Settings">
+        {SETTINGS_TABS.map(([key, label, Icon]) => (
+          <div key={key}>
+            <button aria-current={tab === key ? 'page' : undefined} className={tab === key ? 'on' : ''} onClick={() => pickTab(key)}>
+              <Icon size={16} />
+              <span>{label}{tab !== key && <small>{sections[key].join(' · ')}</small>}</span>
+            </button>
+            {tab === key && sections[key].length > 1 && sections[key].map((name, i) => (
+              <button key={name} className="settings-jump" onClick={() => content.current?.querySelectorAll('.settings-group')[i]?.scrollIntoView({ block: 'start' })}>
+                {name}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
-      <div className="settings" key={tab}>
+      <div className="settings" ref={content} key={tab}>
         {tab === 'general' && (
           <>
             <section className="settings-group">
-              <h2>You</h2>
+              <h2>Profile</h2>
               <div className="settings-grid">
                 <Field label="Name">
                   <input defaultValue={settings.clinicianName} onBlur={(e) => set({ clinicianName: e.target.value })} placeholder="Alex Rivera" />
@@ -81,7 +99,7 @@ export function SettingsView() {
             </section>
 
             <section className="settings-group">
-              <h2>Notes</h2>
+              <h2>Note defaults</h2>
               <Field label="Progress note format">
                 <Segmented<NoteFormat>
                   value={settings.noteFormat}

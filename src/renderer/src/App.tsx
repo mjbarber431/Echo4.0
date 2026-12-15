@@ -26,11 +26,15 @@ import { Onboarding } from './views/Onboarding'
 export function App() {
   const store = useStore()
   const { route, navigate, settings, notes, createNote, emit } = store
+  const [queuePosition] = useState(() => ({ group: null, scroll: 0 }))
   const [palette, setPalette] = useState<'find' | 'note' | null>(null)
   const [newClient, setNewClient] = useState<{ name: string } | null>(null)
   const [backup, setBackup] = useState<'export' | 'import' | null>(null)
   const [legacyImport, setLegacyImport] = useState(false)
+  // Locking unmounts the workspace. Restore the sharing cover before revealing it.
+  const [covered, setCovered] = useState(false)
   const [locked, setLocked] = useState(settings.lockEnabled)
+  const [hideClients, setHideClients] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
 
   /** Resume a client's open draft rather than creating a duplicate. */
@@ -54,6 +58,7 @@ export function App() {
   // Menu commands from the main process. Note-level commands go to whichever view subscribed.
   const handleRef = useRef<(command: string) => void>(() => {})
   handleRef.current = (command: string) => {
+    if (locked || (store.viewing && command !== 'lock')) return
     switch (command) {
       case 'settings':
         return navigate({ view: 'settings' })
@@ -107,14 +112,14 @@ export function App() {
 
   return (
     <div className={focused ? 'app focused' : 'app'}>
-      {!focused && <TopBar onFind={() => setPalette('find')} activityOpen={activityOpen} setActivityOpen={setActivityOpen} />}
+      {!focused && <TopBar hiddenList={hideClients} toggleList={() => setHideClients((v) => !v)} onFind={() => setPalette('find')} activityOpen={activityOpen} setActivityOpen={setActivityOpen} />}
       <main className="main">
         {tabOf(route) === 'clients' ? (
           // The Clients tab keeps its client list on every page.
-          <div className="with-sidebar">
-            <ClientList onNewClient={() => setNewClient({ name: '' })} onFind={() => setPalette('find')} />
+          <div className={hideClients ? 'with-sidebar collapsed' : 'with-sidebar'}>
+            <ClientList onNewClient={() => setNewClient({ name: '' })} />
             <div className="tab-main">
-              {route.view === 'clients' && <ClientsView onNewClient={() => setNewClient({ name: '' })} />}
+              {route.view === 'clients' && <ClientsView position={queuePosition} onNewNote={() => setPalette('note')} onNewClient={() => setNewClient({ name: '' })} />}
               {route.view === 'client' && <ClientView key={route.id} clientId={route.id} tab={route.tab} />}
               {route.view === 'note' && <NoteView noteId={route.id} />}
               {route.view === 'document' && <DocumentView key={route.id} docId={route.id} />}
@@ -130,15 +135,15 @@ export function App() {
           </>
         )}
       </main>
-      {/* Outside the Clients tab (whose client list shows Activity), it floats at the bottom right. */}
-      {!focused && tabOf(route) !== 'clients' && <ActivityTray open={activityOpen} setOpen={setActivityOpen} />}
+      {/* When the client list is hidden, Activity floats at the bottom right. */}
+      {!focused && (hideClients || tabOf(route) !== 'clients') && <ActivityTray open={activityOpen} setOpen={setActivityOpen} />}
       {palette && (
         <CommandPalette mode={palette} onClose={() => setPalette(null)} onNewClient={(name) => setNewClient({ name })} onStartNote={startNote} />
       )}
       {newClient && <ClientModal initialName={newClient.name} onClose={() => setNewClient(null)} onCreated={onClientCreated} />}
       {backup && <BackupModal mode={backup} onClose={() => setBackup(null)} />}
       {legacyImport && <LegacyImportModal onClose={() => setLegacyImport(false)} />}
-      <ResourceViewer />
+      <ResourceViewer covered={covered} onCover={setCovered} />
       <Toasts />
     </div>
   )

@@ -31,7 +31,7 @@ export function InboxRow({ memo }: { memo: MobileMemo }) {
       <div className="grow inbox-main">
         <div className="inbox-head">
           <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client" className={clientId ? '' : 'inbox-unset'}>
-            <option value="">Choose client…</option>
+            <option value="">Choose client to continue…</option>
             {matches.length > 0 && (
               <optgroup label="Heard in the recording">
                 {matches.map((m) => (
@@ -55,17 +55,19 @@ export function InboxRow({ memo }: { memo: MobileMemo }) {
             {recordedLabel(memo.recordedAt)} · {durationLabel(memo.durationSec)}
           </span>
         </div>
-        <button className={`inbox-text ${expanded ? 'open' : ''}`} onClick={() => setExpanded((v) => !v)} title={expanded ? 'Show less' : 'Show the whole transcript'}>
+        <button className={`inbox-text ${expanded ? 'open' : ''}`} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} title={expanded ? 'Show less' : 'Show the whole transcript'}>
           {memo.transcript}
         </button>
       </div>
       <div className="row gap">
-        <Button size="sm" variant="primary" icon={<Sparkles size={13} />} disabled={!client} onClick={() => take(true)} title="Make this the client’s draft and write the note">
-          Write note
-        </Button>
-        <Button size="sm" variant="ghost" icon={<FilePen size={13} />} disabled={!client} onClick={() => take(false)} title="Open as a draft without writing it yet">
-          Open draft
-        </Button>
+        {client && <>
+          <Button size="sm" variant="primary" icon={<Sparkles size={13} />} onClick={() => take(true)} title="Make this the client’s draft and write the note">
+            Write note
+          </Button>
+          <Button size="sm" variant="ghost" icon={<FilePen size={13} />} onClick={() => take(false)} title="Open as a draft without writing it yet">
+            Open draft
+          </Button>
+        </>}
         <button className="icon-btn" aria-label="Discard recording" title="Discard recording" onClick={() => window.confirm('Discard this recording? It can’t be recovered.') && discardMemo(memo.id)}>
           <Trash2 size={14} />
         </button>

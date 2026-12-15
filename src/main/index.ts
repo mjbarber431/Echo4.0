@@ -15,6 +15,7 @@ import { assignablePart, assignedParts, exportedPages, exportFileName, startsAsT
 import { combinePdfs, imagesToPdf, inspectPdf, renderDocument, selectPages } from '../shared/documentPdf'
 import { mergeLegacy, summarizeLegacy, type LegacyClient } from '../shared/legacy'
 import { readLegacyBackup } from './legacyBackup'
+import { demoProfile } from './demoProfile'
 import { Vault } from './vault'
 import { LinkServer, macName, newPairing, pairingUrl, type LinkRequest } from './link'
 import * as ai from './ai'
@@ -33,7 +34,8 @@ import { parseCustomVocabulary, vocabularyTerms } from '../shared/vocabulary'
 // base URL, token, extra headers or debug logging) before anything reads them.
 for (const name of Object.keys(process.env)) if (name.startsWith('ANTHROPIC_')) delete process.env[name]
 
-const MOCK = process.env.ECHO_MOCK_AI === '1'
+const DEMO = !app.isPackaged && process.env.ECHO_DEMO_PROFILE === '1'
+const MOCK = DEMO || process.env.ECHO_MOCK_AI === '1'
 let vault: Vault
 let win: BrowserWindow | null = null
 /** The previous Echo's backup while the import window is open. Held in memory only, never written out as-is. */
@@ -1362,11 +1364,17 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'echo-res', privileges: { standa
 app.setName('Echo')
 // A dedicated folder so Echo never shares data with other apps named "Echo".
 // ECHO_USER_DATA lets tests and demos run against a throwaway folder.
-app.setPath('userData', process.env.ECHO_USER_DATA || join(app.getPath('appData'), 'Echo Notes'))
+// Never seed a supplied path, even if the shell already has ECHO_USER_DATA set.
+app.setPath('userData', DEMO ? mkdtempSync(join(app.getPath('temp'), 'echo-demo-')) : process.env.ECHO_USER_DATA || join(app.getPath('appData'), 'Echo Notes'))
 
 app.whenReady().then(() => {
   try {
     vault = new Vault()
+    if (DEMO) {
+      Object.assign(vault.data, demoProfile())
+      vault.data.settings.onboarded = true
+      vault.flush()
+    }
   } catch (err) {
     dialog.showErrorBox('Echo could not open your data', (err as Error).message)
     app.quit()

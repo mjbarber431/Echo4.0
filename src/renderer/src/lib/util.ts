@@ -50,3 +50,10 @@ export function errorMessage(err: unknown): string {
   // Strip Electron's IPC wrapper prefix.
   return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
+
+/** Match partial names in any order, including names typed without accents. */
+export function matchesName(name: string, query: string): boolean {
+  const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const target = fold(name)
+  return fold(query).split(/[\s,]+/).every((part) => target.includes(part))
+}

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Circle, CircleAlert, Copy, Inbox, Loader2, Lock, Mic, PencilLine, RotateCcw, Sparkles, Trash2, Wand2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Popup } from '../components/Popup'
+import { MoreHorizontal, AlertTriangle, ArrowLeft, AudioLines, PanelRight, Minimize2, Maximize2, NotebookPen, Check, CheckCircle2, ChevronDown, Circle, CircleAlert, Copy, Inbox, Loader2, Lock, Mic, PencilLine, RotateCcw, Sparkles, Trash2, Wand2, X } from 'lucide-react'
 import type { AiSuggestions, Client, Note, NoteSection } from '@shared/types'
 import { GOAL_STATUS_LABEL, modelLabel, NOTE_TYPE_LABEL } from '@shared/types'
 import { auditChecks, CPT_OPTIONS, isTelehealth, scanRisk, todayISO, type Check as AuditCheck } from '@shared/compliance'
@@ -12,13 +13,13 @@ import { useCommand, useStore, type Amended } from '../store'
 import { DictationSurface, useTranscript } from '../components/Dictation'
 import type { DictationController } from '../lib/useDictation'
 import { useCoverage, type Coverage } from '../lib/useCoverage'
-import { AutoTextarea, Avatar, Button, CopyButton, Kbd } from '../components/ui'
+import { Avatar, Button, CopyButton, Kbd } from '../components/ui'
 import { copyNote, finalizedMessage, finalizeNote } from '../lib/finalizeNote'
 
 const PLACEHOLDER: Record<Note['type'], string> = {
-  progress: 'Talk it through like you would with a colleague. How they’ve been, what you worked on, how they responded, what’s next.\n\nRough and out of order is fine. Echo sorts it into the note.',
-  intake: 'Why they’re seeking help now, what you heard and observed, your impression, the plan.\n\nRough and out of order is fine. Skip what didn’t come up; Echo flags what auditors expect.',
-  termination: 'Why treatment is ending, how each goal went, where the client is now, and recommendations or referrals.\n\nRough and out of order is fine.'
+  progress: 'Dictate or type what changed, what you worked on, and what comes next.',
+  intake: 'Dictate or type the presenting concerns, relevant history, your impressions and next steps.',
+  termination: 'Dictate or type why treatment ended, progress on goals and recommendations.'
 }
 
 /** Memory prompts shown beside the writing surface when there are no goals to anchor to. */
@@ -50,6 +51,9 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
   const failed = job?.error ? job : null
   const amended = store.amends[note.id] ?? null
   const setAmended = (a: Amended | null) => store.setAmended(note.id, a)
+  const [focus, setFocus] = useState(() => !note.sections.length && note.status === 'draft')
+  const [reference, setReference] = useState(settings.liveCoverage)
+  const [more, setMore] = useState(false)
   const [showDictation, setShowDictation] = useState(false)
   const [following, setFollowing] = useState(false)
   const [followUp, setFollowUpState] = useState('')
@@ -81,14 +85,19 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
   const final = note.status === 'final'
   const generated = note.sections.length > 0
   const composing = (!generated || showDictation) && !final && busy?.kind !== 'write'
+  const capture = composing && !generated
+  const focused = focus && !charting
+  const voiceMode = focused && capture
   const followingUp = following && generated && !final && !busy
   // What's been said so far: the dictation plus the live turn still being transcribed.
   const said = transcript.heard ? `${note.dictation.trimEnd()} ${transcript.heard}` : note.dictation
-  const riskHits = scanRisk(said)
+  const riskHits = useMemo(() => scanRisk(said), [said])
   const coverage = useCoverage(note, client, said, settings.liveCoverage && composing && !generated)
-  const checks = auditChecks(note, client)
+  const checks = useMemo(() => auditChecks(note, client), [note, client])
   const flagged = [...note.reviewItems, ...checks.filter((c) => c.level !== 'ok' && FOLLOW_UP_CHECKS.has(c.id)).map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label))]
   const live = (t: typeof transcript) => t.state !== 'idle' || t.pending > 0
+  const recording = transcript.state === 'recording'
+  const capturing = live(transcript)
   const canWrite = !!note.dictation.trim() || live(transcript)
 
   // The recorders outlive their surfaces, so a hidden surface must never leave the mic on.
@@ -123,15 +132,12 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
     }
   }, [job])
 
-  /**
-   * One press: stop the mic if it's on and hand the note off. Echo finishes the transcript and writes it in the
-   * background, so go back to the client right away: the activity panel tracks it, and the next client is one click off.
-   */
+  // Stay here for review. WritingStatus also lets the clinician move to the next client immediately.
   const generate = (model?: string) => {
     if (busy || final || !canWrite) return
     if (generated && !window.confirm('Regenerate the note from the dictation? Edits you made to the note text will be replaced.')) return
     store.writeNote(note.id, live(transcript) ? transcript.finish() : undefined, model)
-    if (!charting) navigate({ view: 'client', id: client.id })
+    if (generated && !charting) navigate({ view: 'client', id: client.id })
   }
 
   // Rewritten a few times on the same model: offer the next one up, for this note.
@@ -187,10 +193,11 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
 
   const generateButton = (
     <div className="dock-action">
-      <Button variant="primary" icon={<Wand2 size={15} />} disabled={!canWrite || !!busy} onClick={() => generate()} title="⌘↵">
-        {generated ? 'Regenerate' : 'Generate note'}
+      <Button variant="primary" icon={<Wand2 size={16} />} disabled={!canWrite || !!busy} onClick={() => generate()} title="⌘↵">
+        {generated ? 'Regenerate' : recording ? 'Stop & generate' : 'Generate note'}
+        {voiceMode && <Kbd>⌘↵</Kbd>}
       </Button>
-      <Kbd>⌘↵</Kbd>
+      {!voiceMode && <Kbd>⌘↵</Kbd>}
     </div>
   )
 
@@ -198,25 +205,46 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
   const revising = !!busy && generated
 
   return (
-    <div className="page">
+    <div className={`page note-workspace${focused ? ' note-focus' : ''}${voiceMode ? ' capture' : ''}`}>
+      {focused && (
+        <div className="capture-top drag">
+          <AudioLines size={20} /> Echo <span className="capture-divider" /> {capture ? 'Dictation' : busy ? 'Writing' : final ? 'Finalized note' : 'Review'}
+          {settings.mockAI && <span className="demo-tag">Demo</span>}
+          <div className="spacer" />
+          <button disabled={capturing || live(followTranscript)} onClick={() => navigate({ view: 'clients' })}><Inbox size={15} /> Work queue</button>
+          <button disabled={capturing || live(followTranscript)} onClick={() => setFocus(false)}><Minimize2 size={15} /> Show workspace</button>
+        </div>
+      )}
       <header className="page-head drag">
-        <button className="crumb no-drag" onClick={backToClient}>
+        <button className="crumb no-drag" disabled={capturing || live(followTranscript)} onClick={backToClient} title="Back to client">
           <ArrowLeft size={15} />
-          <Avatar id={client.id} name={client.name} size={22} />
+          <Avatar id={client.id} name={client.name} size={focused ? 38 : 22} />
           <span>{client.name}</span>
         </button>
         <span className="crumb-sep">/</span>
         <span className="crumb-current">{NOTE_TYPE_LABEL[note.type]}</span>
         <SessionMeta note={note} onChange={(session) => update({ session })} disabled={final || !!busy} />
         <div className="head-actions no-drag">
-          <QueuePill noteId={note.id} />
-          <span className={`chip ${final ? 'chip-ok' : 'chip-draft'}`}>{final ? 'Finalized' : 'Draft'}</span>
+          {voiceMode ? (
+            <Button variant={reference ? 'secondary' : 'ghost'} icon={<PanelRight size={16} />} aria-pressed={reference} onClick={() => setReference(!reference)}>
+              {reference ? 'Hide reference' : 'Reference'}
+            </Button>
+          ) : (
+            <>
+              {!focused && !charting && <button className="icon-btn" aria-label="Hide workspace" title="Hide workspace" onClick={() => setFocus(true)}><Maximize2 size={16} /></button>}
+              {!focused && !capturing && <QueuePill noteId={note.id} />}
+              {focused && !busy && !followingUp && !showDictation && (
+                <Button icon={<NotebookPen size={15} />} onClick={() => store.emit('next-note')} title="⌘N">Next note</Button>
+              )}
+              <span className={`chip ${final ? 'chip-ok' : 'chip-draft'}`}>{final ? 'Finalized' : 'Draft'}</span>
+            </>
+          )}
           {!final && (
             <button
               className="icon-btn"
               title="Discard draft"
               aria-label="Discard draft"
-              disabled={!!busy}
+              disabled={!!busy || capturing || live(followTranscript)}
               onClick={() => {
                 if (window.confirm('Delete this draft?')) {
                   store.deleteNote(note.id)
@@ -243,15 +271,17 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
         <div className="note-main">
           {composing && (
             <section className={generated ? 'compose' : 'compose fill'}>
-              {generated && (
-                <div className="compose-head">
-                  <span>Dictation</span>
+              <div className="compose-head">
+                <span>{voiceMode ? <NotebookPen size={17} /> : <Mic size={15} />} {voiceMode ? 'Session summary' : 'Session dictation'}</span>
+                {voiceMode && <small>{settings.mockAI ? 'Demo · Sample transcription and notes' : note.dictation.trim() ? 'Draft · ' + note.dictation.trim().split(/\s+/).length + ' words' : 'Draft'}</small>}
+                {generated && (
                   <button className="icon-btn" onClick={() => setShowDictation(false)} aria-label="Hide dictation">
                     <X size={15} />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
               <DictationSurface
+                focused={voiceMode}
                 controller={transcript}
                 value={note.dictation}
                 onChange={(dictation) => update({ dictation })}
@@ -307,24 +337,26 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
                       Finalize &amp; copy
                     </Button>
                     <Button icon={<Copy size={14} />} onClick={copyAll} disabled={!!busy} title="⇧⌘C">
-                      Copy note
+                      Copy draft
                     </Button>
                     {!followingUp && (
                       <Button variant="ghost" icon={<Mic size={14} />} onClick={openFollowUp} disabled={!!busy} title="Dictate an addition or correction; Echo revises the draft">
                         Follow up
                       </Button>
                     )}
-                    {!showDictation && (
-                      <Button variant="ghost" icon={<PencilLine size={14} />} onClick={() => {
+                    <div className="menu-wrap">
+                      <button className="icon-btn" disabled={!!busy} aria-label="Draft options" title="Dictation and regeneration" aria-expanded={more} onClick={() => setMore(!more)}>
+                        <MoreHorizontal size={17} />
+                      </button>
+                      {more && <Popup onDismiss={() => setMore(false)}>
+                        {!showDictation && <button disabled={!!busy} onClick={() => {
+                          setMore(false)
                           closeFollowUp()
                           setShowDictation(true)
-                        }} disabled={!!busy}>
-                        Dictation
-                      </Button>
-                    )}
-                    <Button variant="ghost" icon={<RotateCcw size={14} />} onClick={() => generate()} disabled={!!busy}>
-                      Regenerate
-                    </Button>
+                        }}><PencilLine size={14} /> Edit dictation</button>}
+                        <button disabled={!!busy} onClick={() => { setMore(false); generate() }}><RotateCcw size={14} /> Regenerate note</button>
+                      </Popup>}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -335,6 +367,9 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
                       Reopen to edit
                     </Button>
                   </>
+                )}
+                {!focused && generated && !busy && !charting && !followingUp && !showDictation && (
+                  <Button variant="ghost" icon={<NotebookPen size={14} />} onClick={() => store.emit('next-note')} title="⌘N">Next note</Button>
                 )}
                 <span className="toolbar-meta muted small">
                   {note.copiedAt ? `Copied ${new Date(note.copiedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not copied yet'}
@@ -382,7 +417,7 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
           )}
         </div>
 
-        <aside className="note-side">
+        {(!focused || generated || reference) && <aside className="note-side">
           {generated ? (
             <div className={`side-stack ${reveal ? 'reveal' : ''}`} key={`side-${reveal}`}>
               {(!final || note.generatedAt) && <AuditPanel checks={checks} />}
@@ -403,7 +438,7 @@ function NoteEditor({ note, client }: { note: Note; client: Client }) {
           ) : (
             <ReferencePanel type={note.type} client={client} coverage={settings.liveCoverage ? <CoveragePanel coverage={coverage} note={note} /> : null} />
           )}
-        </aside>
+        </aside>}
       </div>
     </div>
   )
@@ -516,7 +551,7 @@ function DocSection({ section, index, readOnly, locked, changed, onChange }: { s
         {changed && <span className="changed-tag">Updated</span>}
         <CopyButton text={sectionText(section, settings).split('\n').slice(1).join('\n')} html={sectionHtml(section, settings)} label="" title="Copy this section" />
       </div>
-      {readOnly ? <div className="section-body">{section.body}</div> : <AutoTextarea className="section-edit" value={section.body} readOnly={locked} onChange={(e) => onChange(e.target.value)} spellCheck />}
+      {readOnly ? <div className="section-body">{section.body}</div> : <textarea aria-label={section.heading} className="section-edit" value={section.body} readOnly={locked} onChange={(e) => onChange(e.target.value)} spellCheck />}
     </section>
   )
 }

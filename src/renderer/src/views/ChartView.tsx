@@ -48,6 +48,9 @@ export function ChartView({ noteId }: { noteId?: string }) {
   const busy = !!job && !job.error
   const status = note ? chartStatus(note) : 'review'
   const done = list.filter((n) => chartStatus(n) === 'done').length
+  useEffect(() => {
+    document.querySelector('.chart-item.current')?.scrollIntoView({ block: 'nearest' })
+  }, [note?.id, placeBatch?.done])
   const next = charting && note ? nextToChart(charting, notes, note.id) : null
 
   // A batch under way (or its summary) takes the main pane until it's dismissed.
@@ -165,6 +168,7 @@ export function ChartView({ noteId }: { noteId?: string }) {
         </div>
       </header>
 
+      {list.length > 0 && <progress className="chart-meter" aria-label="Notes copied" value={done} max={list.length} />}
       <div className="chart-body">
         <nav className="chart-rail" aria-label="Notes to chart">
           {placeable.length > 0 && !placeBatch && (
@@ -203,7 +207,7 @@ export function ChartView({ noteId }: { noteId?: string }) {
           )}
         </nav>
 
-        <div className="chart-main">
+        <div className="chart-main" key={placeBatch ? 'batch' : note?.id}>
           {placeBatch ? (
             <div className="chart-batch">
               <PlaceBatchCard onDone={(id) => id && navigate({ view: 'chart', id })} />

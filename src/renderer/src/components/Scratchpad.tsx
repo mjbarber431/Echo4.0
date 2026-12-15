@@ -1,3 +1,4 @@
+import { Popup } from './Popup'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Bold,
@@ -94,6 +95,7 @@ export function Scratchpad({ client }: { client: Client }) {
   const [active, setActive] = useState<Active>(IDLE)
   const [color, setColor] = useState<Highlight>('yellow')
   const [menu, setMenu] = useState<'insert' | 'highlight' | null>(null)
+  const [showOutline, setShowOutline] = useState(false)
   const [spark, setSpark] = useState<number | null>(null)
   const [showTools, setShowTools] = useState(readTools)
   const toolbar = useRef<HTMLDivElement>(null)
@@ -430,6 +432,7 @@ export function Scratchpad({ client }: { client: Client }) {
   }
 
   const jumpTo = (selector: string, index: number) => {
+    setShowOutline(false)
     const target = editor.current?.querySelectorAll<HTMLElement>(selector)[index]
     if (!target) return
     target.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -520,7 +523,7 @@ export function Scratchpad({ client }: { client: Client }) {
                 <ChevronDown size={12} />
               </button>
               {menu === 'highlight' && (
-                <div className="menu swatches" onMouseLeave={() => setMenu(null)}>
+                <Popup className="menu swatches" onDismiss={() => setMenu(null)}>
                   {HIGHLIGHTS.map((h) => (
                     <button key={h} className={h === color ? 'on' : ''} onClick={() => highlight(h)} title={h[0].toUpperCase() + h.slice(1)}>
                       <span style={{ background: highlightCss(h) }} />
@@ -531,7 +534,7 @@ export function Scratchpad({ client }: { client: Client }) {
                       <X size={12} />
                     </span>
                   </button>
-                </div>
+                </Popup>
               )}
             </div>
             <span className="tool-sep" />
@@ -556,7 +559,7 @@ export function Scratchpad({ client }: { client: Client }) {
                 <Plus size={14} /> Insert
               </button>
               {menu === 'insert' && (
-                <div className="menu insert-menu" onMouseLeave={() => setMenu(null)}>
+                <Popup className="menu insert-menu" onDismiss={() => setMenu(null)}>
                   {SCRATCH_TEMPLATES.map((t) => (
                     <button key={t.id} onClick={() => insertBlocks(t.md(longDate(todayISO())))}>
                       {t.id === 'stamp' ? <CalendarDays size={14} /> : <Plus size={14} />}
@@ -566,7 +569,7 @@ export function Scratchpad({ client }: { client: Client }) {
                       </span>
                     </button>
                   ))}
-                </div>
+                </Popup>
               )}
             </div>
             <div className="tool-end">
@@ -595,7 +598,12 @@ export function Scratchpad({ client }: { client: Client }) {
                   </>
                 )}
               </button>
-              <button className={`tool text spark-btn ${spark !== null ? 'on' : ''}`} onClick={() => (spark === null ? shuffleSpark() : setSpark(null))} title="A question to think with">
+              <button className={`tool text spark-btn ${spark !== null ? 'on' : ''}`} onClick={() => {
+                if (spark === null) {
+                  shuffleSpark()
+                  setShowOutline(true)
+                } else setSpark(null)
+              }} title="A question to think with">
                 <Sparkles size={14} /> Spark
               </button>
             </div>
@@ -640,6 +648,9 @@ export function Scratchpad({ client }: { client: Client }) {
           <span>
             <Lock size={11} /> Private · not in the record · text never sent to AI
           </span>
+          <button className="link scratch-outline" aria-expanded={showOutline} onClick={() => setShowOutline(!showOutline)}>
+            <ListChecks size={14} /> {rail.loops.length ? `Open loops (${rail.loops.length})` : 'Outline'}
+          </button>
           <span>
             {dictation.pending > 0 && (
               <>
@@ -651,7 +662,8 @@ export function Scratchpad({ client }: { client: Client }) {
         </footer>
       </div>
 
-      <aside className="scratch-rail">
+      <aside className={showOutline ? 'scratch-rail expanded' : 'scratch-rail'}>
+        <button className="icon-btn scratch-outline" aria-label="Close outline" onClick={() => { setShowOutline(false); setSpark(null) }}><X size={15} /></button>
         {spark !== null && (
           <section className="spark-card">
             <header>

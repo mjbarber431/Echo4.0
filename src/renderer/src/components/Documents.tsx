@@ -1,10 +1,11 @@
+import { Popup } from './Popup'
 import { useMemo, useRef, useState, type DragEvent } from 'react'
-import { BookOpen, Check, ClipboardList, Download, Eye, FileCheck2, FilePlus2, FileText, FileUp, GripVertical, Mail, MonitorUp, MoreHorizontal, RotateCcw, Search, Trash2, UserPlus } from 'lucide-react'
+import { BookOpen, Check, ClipboardList, Download, Eye, FileCheck2, FilePlus2, FileText, FileUp, GripVertical, Mail, MonitorUp, MoreHorizontal, X, RotateCcw, Search, Trash2, UserPlus } from 'lucide-react'
 import type { Client } from '@shared/types'
 import { todayISO } from '@shared/compliance'
 import { canAssign, doneLabel, isFilledIn, isMeasure, originLabel, scoreHistory, type ClientDocument } from '@shared/documents'
 import { findResources, KIND_LABEL, RESOURCES, resourceById, TOPICS, topicsForDiagnoses, type ResourceKind } from '@shared/resources'
-import { api, errorMessage, localDay, relativeDay } from '../lib/util'
+import { api, errorMessage, matchesName, localDay, relativeDay } from '../lib/util'
 import { useStore } from '../store'
 import { KIND_ICON } from '../views/LibraryView'
 import { Button, Empty, Modal } from './ui'
@@ -44,8 +45,10 @@ export function DocumentsTab({ client }: { client: Client }) {
   const [assigning, setAssigning] = useState(false)
   const [dropping, setDropping] = useState(false)
   const docs = useMemo(() => documents.filter((d) => d.clientId === client.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [documents, client.id])
-  const todo = docs.filter((d) => d.status === 'todo')
-  const done = docs.filter((d) => d.status === 'done')
+  const [query, setQuery] = useState('')
+  const filtered = docs.filter((doc) => matchesName(doc.title + ' ' + originLabel(doc), query))
+  const todo = filtered.filter((d) => d.status === 'todo')
+  const done = filtered.filter((d) => d.status === 'done')
 
   const addFiles = async (run: () => Promise<ClientDocument[]>) => {
     try {
@@ -79,9 +82,11 @@ export function DocumentsTab({ client }: { client: Client }) {
       onDrop={onDrop}
     >
       <div className="docs-head">
-        <p className="muted">
-          Worksheets and measures from the Library, filled in right here, plus anything else you keep for {client.name.split(' ')[0]}. Drag a document into your EHR to upload it.
-        </p>
+        {docs.length ? <div className="lib-search">
+          <Search size={14} />
+          <input value={query} aria-label="Search documents" placeholder="Search documents…" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} />
+          {query && <button className="icon-btn" aria-label="Clear document search" onClick={() => setQuery('')}><X size={14} /></button>}
+        </div> : <span className="grow" />}
         <div className="row gap">
           <Button icon={<FilePlus2 size={14} />} onClick={() => void addFiles(() => api().chooseDocumentFiles(client.id))}>
             Add file…
@@ -92,6 +97,10 @@ export function DocumentsTab({ client }: { client: Client }) {
         </div>
       </div>
 
+      {!!docs.length && !!filtered.length && <p className="muted small">Drag a document into your EHR to upload it.</p>}
+      {!!docs.length && !filtered.length && <Empty icon={<Search size={24} />} title="No matching documents">
+        <button className="link" onClick={() => setQuery('')}>Clear search</button>
+      </Empty>}
       {docs.length === 0 ? (
         <Empty icon={<FileText size={26} />} title="No documents yet">
           <p>Assign a measure or worksheet from the Library to fill it in together, or drop in a PDF or scan to keep it with the client.</p>
@@ -139,7 +148,9 @@ function DocRow({ doc, all }: { doc: ClientDocument; all: ClientDocument[] }) {
   ].filter(Boolean)
 
   return (
-    <div className="note-row doc-row" onClick={open} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && open()}>
+    <div className="note-row doc-row" onClick={open} role="button" tabIndex={0} onKeyDown={(e) => {
+      if (e.target === e.currentTarget && ['Enter', ' '].includes(e.key)) { e.preventDefault(); open() }
+    }}>
       <DragOut doc={doc} />
       <span className={`lib-icon ${doc.origin.kind === 'library' ? `kind-${resourceById(doc.origin.resourceId)?.kind ?? 'handout'}` : 'kind-file'}`}>
         <Icon size={15} />
@@ -177,7 +188,7 @@ function DocRow({ doc, all }: { doc: ClientDocument; all: ClientDocument[] }) {
             <MoreHorizontal size={15} />
           </button>
           {menu && (
-            <div className="menu" onMouseLeave={() => setMenu(false)}>
+            <Popup className="menu" onDismiss={() => setMenu(false)}>
               <button onClick={() => (setMenu(false), void api().openDocument(doc.id).catch(fail))}>
                 <Eye size={14} /> Open in Preview
               </button>
@@ -200,7 +211,7 @@ function DocRow({ doc, all }: { doc: ClientDocument; all: ClientDocument[] }) {
               >
                 <Trash2 size={14} /> Delete
               </button>
-            </div>
+            </Popup>
           )}
         </div>
       </div>
@@ -428,9 +439,8 @@ export function AssignToClient({ resourceId }: { resourceId: string }) {
   const current =
     route.view === 'client' ? route.id : route.view === 'note' ? notes.find((n) => n.id === route.id)?.clientId : route.view === 'document' ? documents.find((d) => d.id === route.id)?.clientId : undefined
   const active = clients.filter((c) => c.status === 'active')
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const shown = active
-    .filter((c) => words.every((w) => c.name.toLowerCase().includes(w)))
+    .filter((c) => matchesName(c.name, query))
     .sort((a, b) => (a.id === current ? -1 : b.id === current ? 1 : a.name.localeCompare(b.name)))
     .slice(0, 8)
 
@@ -457,8 +467,8 @@ export function AssignToClient({ resourceId }: { resourceId: string }) {
         Assign to client
       </Button>
       {open && (
-        <div className="menu assign-menu" onMouseLeave={() => setOpen(false)}>
-          <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Client…" onKeyDown={(e) => e.key === 'Enter' && shown[0] && void assign(shown[0])} />
+        <Popup className="menu assign-menu" onDismiss={() => setOpen(false)}>
+          <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an active client…" aria-label="Find an active client" onKeyDown={(e) => e.key === 'Enter' && shown[0] && void assign(shown[0])} />
           {shown.map((c) => (
             <button key={c.id} onClick={() => void assign(c)}>
               {c.name}
@@ -466,7 +476,7 @@ export function AssignToClient({ resourceId }: { resourceId: string }) {
             </button>
           ))}
           {!shown.length && <p className="muted">No active client matches.</p>}
-        </div>
+        </Popup>
       )}
     </div>
   )

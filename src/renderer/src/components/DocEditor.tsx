@@ -1,9 +1,11 @@
+import { Popup } from './Popup'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { AnnotationMode, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist'
 import { CalendarDays, Check, Circle, Eraser, Highlighter, Minus, MousePointer2, PenLine, Plus, Redo2, Signature, Trash2, Type, Undo2, UserRound, X } from 'lucide-react'
 import { LINE_HEIGHT, glyphStrokes, glyphWidth, type ClientDocument, type DocMark, type DocPage, type FieldValue, type InkColor } from '@shared/documents'
 import { signerLabel, type Signer } from '@shared/letter'
 import type { DocHistory } from '@shared/types'
+import { PageControls } from './PageControls'
 import { openPdf } from '../lib/pdf'
 import { errorMessage } from '../lib/util'
 
@@ -193,8 +195,38 @@ export function DocEditor({ doc, loadBytes, onChange, history, onUndo, onRedo, s
     return () => observer.disconnect()
   }, [])
 
+  const [visiblePage, setVisiblePage] = useState(1)
+  const pageCount = pages?.count ?? layout?.length ?? 0
+  const jump = (page: number) => {
+    scroller.current?.querySelector('.doc-pages')?.children[page - 1]?.scrollIntoView({ block: 'start' })
+  }
+  // Track the page crossing the top third of the viewport, including manual scrolling.
+  useLayoutEffect(() => {
+    const root = scroller.current
+    if (!root || !layout || pageCount < 2) return
+    const sheets = Array.from(root.querySelectorAll('.doc-page'))
+    const update = () => {
+      const line = root.getBoundingClientRect().top + root.clientHeight / 3
+      let first = 0
+      let last = sheets.length - 1
+      while (first < last) {
+        const mid = Math.floor((first + last) / 2)
+        if (sheets[mid].getBoundingClientRect().bottom < line) first = mid + 1
+        else last = mid
+      }
+      const atEnd = root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 1
+      setVisiblePage(atEnd ? pageCount : first + 1)
+    }
+    root.addEventListener('scroll', update)
+    const resize = new ResizeObserver(update)
+    resize.observe(root)
+    if (sheets[0]) resize.observe(sheets[0])
+    return () => { root.removeEventListener('scroll', update); resize.disconnect() }
+  }, [layout, pages?.start, pageCount])
+
   // A new tab starts at its first page.
   useLayoutEffect(() => {
+    setVisiblePage(1)
     if (scroller.current) scroller.current.scrollTop = 0
   }, [pages?.start])
 
@@ -381,6 +413,7 @@ export function DocEditor({ doc, loadBytes, onChange, history, onUndo, onRedo, s
           <div className="doc-actions">{actions}</div>
         </div>
       )}
+      {layout && pageCount > 1 && <div className="doc-pager"><PageControls page={visiblePage} count={pageCount} onPick={jump} /></div>}
       {banner}
       <div
         ref={scroller}
@@ -417,14 +450,14 @@ function SignButton({ signers, signerId, active, onPick }: { signers: Signer[]; 
         <Signature size={16} />
       </button>
       {open && (
-        <div className="menu doc-sign-menu" onMouseLeave={() => setOpen(false)}>
+        <Popup className="menu doc-sign-menu" onDismiss={() => setOpen(false)}>
           {usable.map((s) => (
             <button key={s.id} className={s.id === signerId ? 'on' : ''} onClick={() => (setOpen(false), onPick(s.id))}>
               <img src={s.signature} alt="" />
               <span>{signerLabel(s)}</span>
             </button>
           ))}
-        </div>
+        </Popup>
       )}
     </div>
   )

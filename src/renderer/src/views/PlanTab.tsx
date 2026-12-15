@@ -176,6 +176,17 @@ export function PlanTab({ client }: { client: Client }) {
         </div>
       )}
 
+      {plan.goals.length > 2 && <div className="goal-jump">
+        <label>Jump to goal
+          <select value="" onChange={(e) => {
+            const goal = e.currentTarget.closest('.plan')?.querySelectorAll<HTMLElement>('.goal-card')[Number(e.target.value)]
+            goal?.scrollIntoView({ block: 'start' })
+          }}>
+            <option value="" disabled>{plan.goals.length} goals</option>
+            {plan.goals.map((g, i) => <option key={g.id} value={i}>{i + 1} · {g.goal}</option>)}
+          </select>
+        </label>
+      </div>}
       <div className="goals">
         {plan.goals.map((g, i) => (
           <GoalCard
@@ -298,7 +309,7 @@ function GoalCard({ goal, index, onChange, onDelete }: { goal: Goal; index: numb
     <div className={`card goal-card status-${goal.status}`}>
       <div className="goal-head">
         <span className="goal-num">Goal {index + 1}</span>
-        <select className={`status-select s-${goal.status}`} value={goal.status} onChange={(e) => onChange({ ...goal, status: e.target.value as GoalStatus })}>
+        <select aria-label={`Goal ${index + 1} status`} className={`status-select s-${goal.status}`} value={goal.status} onChange={(e) => onChange({ ...goal, status: e.target.value as GoalStatus })}>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
               {GOAL_STATUS_LABEL[s]}
@@ -307,7 +318,7 @@ function GoalCard({ goal, index, onChange, onDelete }: { goal: Goal; index: numb
         </select>
         <div className="spacer" />
         <PlanCopy text={goalToText(goal, index, settings)} title={`Copy all of goal ${index + 1}`} />
-        <button className="icon-btn" onClick={() => (setDraft(goal), setEditing(true))} aria-label="Edit goal">
+        <button className="icon-btn" onClick={() => (setDraft(goal), setEditing(true))} aria-label={`Edit goal ${index + 1}`}>
           <Pencil size={14} />
         </button>
       </div>

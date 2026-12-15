@@ -1,8 +1,9 @@
+import { Popup } from '../components/Popup'
 import { useMemo, useState } from 'react'
-import { Archive, ChevronRight, ClipboardList, FileText, LogOut, Mail, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Trash2, UserRoundCheck } from 'lucide-react'
+import { Archive, Search, X, FolderOpen, Notebook, Sparkles, Target, ChevronRight, ClipboardList, FileText, LogOut, Mail, MoreHorizontal, NotebookPen, Pencil, Plus, RotateCcw, Trash2, UserRoundCheck } from 'lucide-react'
 import type { Client, Note, NoteType } from '@shared/types'
 import { NOTE_TYPE_LABEL } from '@shared/types'
-import { noteSortKey, planReviewDue, todayISO } from '@shared/compliance'
+import { formatDateUS, noteSortKey, planReviewDue, todayISO } from '@shared/compliance'
 import { noteToHtml, noteToText } from '@shared/format'
 import { openLoopCount } from '@shared/scratch'
 import { relativeDay } from '../lib/util'
@@ -45,7 +46,7 @@ export function ClientView({ clientId, tab = 'notes' }: { clientId: string; tab?
   return (
     <div className="page">
       <header className="page-head drag client-head">
-        <Avatar id={client.id} name={client.name} size={34} />
+        <Avatar id={client.id} name={client.name} size={44} />
         <div className="client-title">
           <h1>
             {client.name}
@@ -83,11 +84,11 @@ export function ClientView({ clientId, tab = 'notes' }: { clientId: string; tab?
             </Button>
           )}
           <div className="menu-wrap">
-            <button className="icon-btn lg" onClick={() => setMenu((v) => !v)} aria-label="More">
+            <button className="icon-btn lg" onClick={() => setMenu((v) => !v)} aria-label="More client actions" aria-expanded={menu} title="Notes, letters and client details">
               <MoreHorizontal size={18} />
             </button>
             {menu && (
-              <div className="menu" onMouseLeave={() => setMenu(false)}>
+              <Popup className="menu" onDismiss={() => setMenu(false)}>
                 <button onClick={() => start('progress')}>
                   <FileText size={14} /> New progress note
                 </button>
@@ -121,36 +122,37 @@ export function ClientView({ clientId, tab = 'notes' }: { clientId: string; tab?
                 >
                   <Trash2 size={14} /> Delete client
                 </button>
-              </div>
+              </Popup>
             )}
           </div>
         </div>
       </header>
 
-      <nav className="tabs">
+      <nav className="tabs client-tabs" aria-label="Client">
         {(
           [
-            ['notes', 'Notes', clientNotes.length],
-            ['plan', 'Treatment plan', reviewDue ? '!' : null],
-            ['documents', 'Documents', documents.filter((d) => d.clientId === client.id && d.status === 'todo').length],
-            ['scratchpad', 'Scratchpad', openLoopCount(client.scratchpad)],
-            ['ask', 'Ask Claude', null]
+            ['notes', 'Notes', FileText, clientNotes.length],
+            ['plan', 'Treatment plan', Target, reviewDue ? '!' : null],
+            ['documents', 'Documents', FolderOpen, documents.filter((d) => d.clientId === client.id && d.status === 'todo').length],
+            ['scratchpad', 'Scratchpad', Notebook, openLoopCount(client.scratchpad)],
+            ['ask', 'Ask Claude', Sparkles, null]
           ] as const
-        ).map(([key, label, badge]) => (
+        ).map(([key, label, Icon, badge]) => (
           <button
             key={key}
+            aria-current={tab === key ? 'page' : undefined}
             className={tab === key ? 'on' : ''}
             onClick={() => navigate({ view: 'client', id: client.id, tab: key })}
             title={key === 'scratchpad' ? (badge ? `${badge} open ${badge === 1 ? 'loop' : 'loops'} · ⇧⌘P` : '⇧⌘P') : key === 'ask' ? '⇧⌘A' : badge === '!' ? 'Treatment plan review due' : undefined}
           >
-            {label}
+            <Icon size={15} /> {label}
             {badge === '!' ? <span className="tab-dot" aria-label="Review due" /> : badge !== null && badge !== 0 && <span className="tab-badge">{badge}</span>}
           </button>
         ))}
       </nav>
 
       <div className="page-body">
-        <div className={tab === 'scratchpad' ? 'tab-content scratch-tab' : tab === 'ask' ? 'tab-content ask-tab' : 'tab-content'}>
+        <div key={tab} className={tab === 'scratchpad' ? 'tab-content scratch-tab' : tab === 'ask' ? 'tab-content ask-tab' : 'tab-content'}>
           {tab === 'notes' && <NotesTab client={client} notes={clientNotes} onStart={start} />}
           {tab === 'plan' && <PlanTab client={client} />}
           {tab === 'documents' && <DocumentsTab client={client} />}
@@ -167,6 +169,16 @@ export function ClientView({ clientId, tab = 'notes' }: { clientId: string; tab?
 
 function NotesTab({ client, notes, onStart }: { client: Client; notes: Note[]; onStart(type: NoteType): void }) {
   const { navigate, settings, saveNote, jobs, unseen } = useStore()
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<'all' | Note['status']>('all')
+  const term = query.trim().toLowerCase()
+  const datedNotes = useMemo(() => {
+    const format = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+    return notes.map((note) => {
+      const date = new Date(`${note.session.date.slice(0, 10)}T12:00:00`)
+      return { note, month: Number.isNaN(date.getTime()) ? 'Undated' : format.format(date) }
+    })
+  }, [notes])
   // A draft's chip follows what Echo is doing with it in the background.
   const draftChip = (n: Note) => {
     const job = jobs[n.id]
@@ -191,14 +203,37 @@ function NotesTab({ client, notes, onStart }: { client: Client; notes: Note[]; o
   }
   // Notes arrive newest first; group consecutive ones by session month so a long history scans easily.
   const groups: { month: string; notes: Note[] }[] = []
-  for (const n of notes) {
-    const month = n.session.date ? new Date(`${n.session.date.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Undated'
+  for (const { note: n, month } of datedNotes) {
+    if (status !== 'all' && status !== n.status) continue
+    if (term) {
+      const matches = (value: string) => value.toLowerCase().includes(term)
+      const metadata = [month, n.session.date, formatDateUS(n.session.date), n.session.cpt, NOTE_TYPE_LABEL[n.type]]
+      if (!metadata.some(matches) && !(n.sections.length ? n.sections.some((s) => matches(s.body)) : matches(n.dictation))) continue
+    }
     const last = groups[groups.length - 1]
     if (last?.month === month) last.notes.push(n)
     else groups.push({ month, notes: [n] })
   }
   return (
     <div className="note-list">
+      <div className="history-tools">
+        <div className="lib-search">
+          <Search size={15} />
+          <input aria-label="Search notes" value={query} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setQuery('')} placeholder="Search notes by text, date or code…" />
+          {query && <button className="icon-btn" aria-label="Clear note search" onClick={() => setQuery('')}><X size={14} /></button>}
+        </div>
+        <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} aria-label="Note status">
+          <option value="all">All notes</option>
+          <option value="draft">Drafts</option>
+          <option value="final">Finalized</option>
+        </select>
+      </div>
+      {!groups.length && (
+        <Empty icon={<Search size={24} />} title="No matching notes">
+          <button className="link" onClick={() => { setQuery(''); setStatus('all') }}>Clear filters</button>
+        </Empty>
+      )}
       {groups.map((g) => (
         <section key={g.month} className="note-group">
           <h4 className="note-group-head">
@@ -207,9 +242,16 @@ function NotesTab({ client, notes, onStart }: { client: Client; notes: Note[]; o
           </h4>
           <div className="note-group-rows">
             {g.notes.map((n) => {
-              const preview = n.sections[0]?.body ?? n.dictation
+              const body = n.sections.find((s) => term && s.body.toLowerCase().includes(term))?.body ?? n.sections[0]?.body ?? n.dictation
+              const match = body.toLowerCase().indexOf(term)
+              const preview = match > 45 ? '…' + body.slice(match - 32) : body
               return (
-                <div key={n.id} className="note-row" onClick={() => navigate({ view: 'note', id: n.id })} role="button" tabIndex={0}>
+                <div key={n.id} className="note-row" onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && ['Enter', ' '].includes(e.key)) {
+                    e.preventDefault()
+                    navigate({ view: 'note', id: n.id })
+                  }
+                }} onClick={() => navigate({ view: 'note', id: n.id })} role="button" tabIndex={0}>
                   <div className="note-date">{relativeDay(n.session.date, today)}</div>
                   <div className="note-info">
                     <div className="note-title">
@@ -222,8 +264,8 @@ function NotesTab({ client, notes, onStart }: { client: Client; notes: Note[]; o
                   {n.sections.length > 0 && (
                     <div className="note-actions" onClick={(e) => e.stopPropagation()}>
                       <CopyButton
-                        text={noteToText(n, client, settings)}
-                        html={noteToHtml(n, client, settings)}
+                        text={() => noteToText(n, client, settings)}
+                        html={() => noteToHtml(n, client, settings)}
                         onCopied={() => void saveNote({ ...n, copiedAt: new Date().toISOString() })}
                       />
                     </div>

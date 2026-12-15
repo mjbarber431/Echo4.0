@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 174" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#aed6d3"/><stop offset=".56" stop-color="#ffebc7"/><stop offset="1" stop-color="#ffc99d"/>
+    </linearGradient>
+    <linearGradient id="lake" x2=".1" y2="1">
+      <stop stop-color="#bedcd1"/><stop offset="1" stop-color="#69aba9"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffe7ad"/><stop offset="1" stop-color="#ffdfa1" stop-opacity="0"/>
+    </radialGradient>
+    <path id="fir" fill="currentColor" d="M0 0l-3 10 1.6-.8-4 8 3-1.4-5 9 4-2-6 10 5-2-7 10 5-1-7 11 12-2v6h3v-6l11 2-7-11 5 1-7-10 5 2-6-11 4 3-5-10 3 2-4-9 1 1Z"/>
+    <g id="grove">
+      <use xlink:href="#fir" transform="translate(0 18) scale(.7)"/>
+      <use xlink:href="#fir" x="10"/>
+      <use xlink:href="#fir" transform="translate(20 13) scale(.8)"/>
+      <use xlink:href="#fir" transform="translate(29 6) scale(.94)"/>
+      <use xlink:href="#fir" transform="translate(39 21) scale(.65)"/>
+      <use xlink:href="#fir" transform="translate(45 11) scale(.85)"/>
+    </g>
+    <g id="wood">
+      <use xlink:href="#grove"/><use xlink:href="#grove" transform="translate(48 10) scale(.8)"/>
+      <use xlink:href="#grove" transform="translate(146 -8) scale(-1.18 1.18)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v174H0z"/>
+  <ellipse fill="url(#light)" cx="396" cy="62" rx="143" ry="94"/>
+  <circle cx="396" cy="62" r="30" fill="#fff7d9"/>
+  <path stroke="#fff7df" opacity=".65" stroke-width="2" stroke-linecap="round" d="M228 44h71m-35-5h60m105 10h60m-48 5h82M83 27h92"/>
+  <path fill="#a1bfba" d="M0 84l97-19 56 19 75-37 45 23 27-13 49 24 24-8 34 11 83-42 25 11 66-32 59 19v90H0Z"/>
+  <path fill="#80aba8" d="M0 96l125-50 77 39 21-4 48 19 38-16 33 8 25-5 23 9 31-7 32-13 31-5 56-29 42 9 58-21v93H0Z"/>
+  <path fill="#568f8c" d="M0 54q90 7 162 29l65 9 71 15 78-5 47-6 74-17 40-17 51 6 52-22v80H0Z"/>
+  <path fill="url(#lake)" d="M0 107h640v67H0z"/>
+  <path stroke="#ffefc9" stroke-linecap="round" opacity=".85" d="M302 107h151m-87 3h58m-79 4h40m11 0h47m-73 4h38m-18 4h41m-73 5h46m-30 6h48m-12 6h44m-117 4h56m-27 7h48m-108-32h30m-25 18h28"/>
+  <g color="#397877">
+    <use xlink:href="#wood" transform="translate(459 98) scale(.34)"/>
+    <use xlink:href="#wood" transform="translate(502 82) scale(.56)"/>
+    <use xlink:href="#wood" transform="translate(562 61) scale(.75)"/>
+    <path fill="currentColor" d="M640 75Q557 89 506 103l-94 15 228 3Z"/>
+  </g>
+  <g color="#316965">
+    <use xlink:href="#wood" transform="translate(166 91) scale(.65)"/>
+    <use xlink:href="#wood" transform="translate(244 110) scale(.4)"/>
+    <path fill="currentColor" d="M0 80l212 32 135 21-347 10Z"/>
+  </g>
+  <g color="#215855">
+    <use xlink:href="#wood" transform="translate(477 113) scale(.65)"/>
+    <use xlink:href="#wood" transform="translate(541 72) scale(1.2)"/>
+    <path fill="currentColor" d="M640 90q-86 54-224 58l224 18Z"/>
+  </g>
+  <g color="#103f41">
+    <use xlink:href="#wood" transform="translate(522 130) scale(.93)"/>
+    <use xlink:href="#grove" transform="translate(573 72) scale(1.8)"/>
+    <use xlink:href="#fir" transform="translate(621 25) scale(2.6)"/>
+    <path fill="currentColor" d="M640 120q-86 41-180 54h180Z"/>
+    <use xlink:href="#wood" transform="translate(115 114) scale(1.24)"/>
+    <path fill="currentColor" d="M0 104l358 70H0Z"/>
+  </g>
+  <path stroke="#305a5b" stroke-linecap="round" stroke-width="1.6" d="M306 29q6 0 9 5 1-5 8-7m6 16q4 0 7 3 2-4 6-4m-60 10q4 0 6 3 2-4 6-5"/>
+</svg>

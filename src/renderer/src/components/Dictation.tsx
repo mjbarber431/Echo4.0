@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Check, Loader2, Mic, Square } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, Keyboard, Loader2, Mic, Square } from 'lucide-react'
 import { formatElapsed, useDictation, type DictationController } from '../lib/useDictation'
 import { useCommand, useStore } from '../store'
 import { AutoTextarea, Kbd } from './ui'
@@ -26,6 +26,7 @@ interface DictationProps {
   onChange(next: string): void
   placeholder: string
   autoFocusRecord?: boolean
+  focused?: boolean
   compact?: boolean
   dock?: ReactNode
   /** A finish action beside the surface stops the mic itself (true whenever there's a dock). */
@@ -46,9 +47,12 @@ export function Dictation(props: DictationProps) {
   return <DictationSurface {...props} controller={controller} />
 }
 
-export function DictationSurface({ value, onChange, placeholder, autoFocusRecord = false, compact = false, dock, finishable = !!dock, ready = false, controller: dictation }: DictationProps & { controller: DictationController }) {
+export function DictationSurface({ value, onChange, placeholder, autoFocusRecord = false, focused = false, compact = false, dock, finishable = !!dock, ready = false, controller: dictation }: DictationProps & { controller: DictationController }) {
   useCommand('record', dictation.toggle)
 
+  const [typing, setTyping] = useState(!!value)
+  const recording = dictation.state === 'recording'
+  const stage = focused && !typing && (!value || recording)
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (autoFocusRecord) button.current?.focus()
@@ -60,14 +64,19 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
   const dockRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = text.current
+    if (focused && el && document.activeElement !== el && value) el.scrollTop = el.scrollHeight
+  }, [value, focused, stage])
+  useLayoutEffect(() => {
+    const el = text.current
+    if (focused) return
     if (!dock || !el || !dockRef.current || document.activeElement !== el || el.selectionEnd !== el.value.length) return
     const overlap = el.getBoundingClientRect().bottom - dockRef.current.getBoundingClientRect().top + 12
     if (overlap > 0) scrollParent(el)?.scrollBy({ top: overlap })
-  }, [value, dock])
+  }, [value, focused, stage, dock])
 
-  const recording = dictation.state === 'recording'
   const bars = Array.from({ length: 5 }, (_, i) => Math.max(0.15, Math.min(1, dictation.level * (1.4 - Math.abs(i - 2) * 0.3))))
 
+  const label = recording ? 'Stop' : dictation.state === 'starting' ? 'Starting…' : value.trim() ? 'Add dictation' : 'Start dictation'
   const bar = (
     <div className="dictation-bar">
       <button
@@ -78,8 +87,9 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
         aria-label={recording ? 'Stop dictation' : 'Start dictation'}
       >
         {recording ? <Square size={dock ? 15 : 18} fill="currentColor" /> : <Mic size={dock ? 19 : 22} />}
+        {focused && <>{label} <Kbd>⌘R</Kbd></>}
       </button>
-      <div className="dictation-status">
+      <div className="dictation-status" role="status">
         {recording ? (
           <>
             <span className="meter" aria-hidden>
@@ -97,7 +107,7 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
               <span className="live-caption" title={dictation.heard}>
                 <span>{dictation.heard.slice(-160)}</span>
               </span>
-            ) : finishable ? (
+            ) : focused ? <span className="muted">Recording</span> : finishable ? (
               <span className="muted">
                 Listening… <Kbd>⌘↵</Kbd> when you’re done
               </span>
@@ -113,7 +123,7 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
           </span>
         ) : (
           <span className="muted">
-            {dock ? (
+            {focused ? (value.trim() ? null : 'or type above') : dock ? (
               <>
                 <Kbd>⌘R</Kbd> {value ? 'to add more' : 'to dictate'}, or just type
               </>
@@ -128,6 +138,11 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
     </div>
   )
 
+  const typeInstead = () => {
+    setTyping(true)
+    requestAnimationFrame(() => text.current?.focus())
+  }
+
   if (dock)
     return (
       <div
@@ -141,9 +156,44 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
           el.setSelectionRange(el.value.length, el.value.length)
         }}
       >
-        <AutoTextarea ref={text} className="dictation-text" value={value} minRows={10} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck />
+        {stage && (
+          <div className="voice-stage">
+            <button
+              className="voice-start"
+              ref={button}
+              onClick={dictation.toggle}
+              disabled={dictation.state === 'starting'}
+              aria-label={recording ? 'Stop dictation' : 'Start dictation'}
+            >
+              <span className="voice-line" aria-hidden>
+                <SoundWave level={dictation.level} recording={recording} />
+                <span className="voice-circle">
+                  {recording ? <Square size={24} fill="currentColor" /> : dictation.state === 'starting' ? <Loader2 className="spin" /> : <Mic size={34} />}
+                </span>
+                <SoundWave level={dictation.level} recording={recording} />
+              </span>
+              <span className="voice-title">
+                {recording ? 'Stop dictation' : label} <Kbd>⌘R</Kbd>
+              </span>
+            </button>
+            <div className="voice-hint">
+              {recording ? (
+                <>
+                  <span className="rec-time">Recording · {formatElapsed(dictation.elapsed)}</span>
+                  {ready && <span className="ready-pill">Covered</span>}
+                  {(value || dictation.heard) && <span className="voice-last">{(value + ' ' + dictation.heard).trim().slice(-130)}</span>}
+                </>
+              ) : dictation.pending ? <span role="status">Transcribing…</span> : placeholder}
+            </div>
+          </div>
+        )}
+        <textarea hidden={stage} aria-label="Session dictation" ref={text} className="dictation-text" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck />
         <div className="dictation-dock" ref={dockRef}>
-          {bar}
+          {stage ? (
+            <button className="type-instead" onClick={typeInstead}>
+              <Keyboard size={18} /> {recording ? 'Open transcript' : 'Type instead'}
+            </button>
+          ) : bar}
           {dock}
         </div>
       </div>
@@ -154,6 +204,21 @@ export function DictationSurface({ value, onChange, placeholder, autoFocusRecord
       {bar}
       <AutoTextarea className="dictation-text" value={value} minRows={compact ? 4 : 7} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} spellCheck />
     </div>
+  )
+}
+
+// The idle shape is decorative. During capture its height follows the existing mic level.
+const wave = Array.from({ length: 34 }, (_, i) =>
+  (0.15 + 0.85 * Math.sin(i * 0.43) ** 2) * Math.sin(Math.PI * (i + 1) / 35)
+)
+
+function SoundWave({ level, recording }: { level: number; recording: boolean }) {
+  return (
+    <span className="voice-wave" style={{ transform: recording ? `scaleY(${Math.max(0.08, level * 1.8)})` : undefined }}>
+      {wave.map((height, i) => (
+        <i key={i} style={{ height: 3 + height * 44 }} />
+      ))}
+    </span>
   )
 }
 

@@ -265,8 +265,8 @@ export function AskClaude({ client }: { client: Client }) {
                 </div>
                 <h2>Think through {first}’s care with Claude</h2>
                 <p className="muted">
-                  Claude reads {first}’s treatment plan, clinical context and every finalized note, with the name removed, and knows your Library, so it can point you to a measure, metaphor or worksheet. The scratchpad is never included.
-                  {preview && preview.notes > 0 && ` Starting a chat reads the full record once (about ${formatCost(preview.cost)} on ${modelLabel(model)}); follow-ups cost a little each.`}
+                  Claude can suggest Library resources based on the plan, context and finalized notes. The scratchpad stays private.
+                  {preview && preview.notes > 0 && ` Reading the full record costs about ${formatCost(preview.cost)} on ${modelLabel(model)}. Follow-ups cost extra.`}
                 </p>
                 <div className="ask-starters">
                   {CHAT_STARTERS.map((s) => (

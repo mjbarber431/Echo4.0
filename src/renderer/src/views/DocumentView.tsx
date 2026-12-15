@@ -1,3 +1,4 @@
+import { Popup } from '../components/Popup'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, Download, Eye, Files, MonitorUp, MonitorX, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { doneLabel, exportedPages, isFilledIn, isMeasure, originLabel, scoreHistory, type ClientDocument } from '@shared/documents'
@@ -115,7 +116,7 @@ export function DocumentView({ docId }: { docId: string }) {
               <MoreHorizontal size={18} />
             </button>
             {menu && (
-              <div className="menu" onMouseLeave={() => setMenu(false)}>
+              <Popup className="menu" onDismiss={() => setMenu(false)}>
                 <button
                   onClick={async () => {
                     setMenu(false)
@@ -149,7 +150,7 @@ export function DocumentView({ docId }: { docId: string }) {
                 >
                   <Trash2 size={14} /> Delete
                 </button>
-              </div>
+              </Popup>
             )}
           </div>
         </div>
@@ -241,7 +242,7 @@ function ExportPages({ doc, onChange }: { doc: ClientDocument; onChange(pages: n
         {all ? 'All pages' : `${chosen.size} of ${doc.pageCount} pages`}
       </Button>
       {open && (
-        <div className="menu export-pages" onMouseLeave={() => setOpen(false)}>
+        <Popup className="menu export-pages" onDismiss={() => setOpen(false)}>
           <p className="muted">Pages to save, preview and drag to the EHR</p>
           {groups.map((g) => {
             const pages = Array.from({ length: g.count }, (_, i) => g.start + i)
@@ -274,7 +275,7 @@ function ExportPages({ doc, onChange }: { doc: ClientDocument; onChange(pages: n
               Use every page
             </button>
           )}
-        </div>
+        </Popup>
       )}
     </div>
   )

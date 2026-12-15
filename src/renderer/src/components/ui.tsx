@@ -37,15 +37,36 @@ export function Avatar({ id, name, size = 28 }: { id: string; name: string; size
   )
 }
 
+export function keepFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'Tab' || event.defaultPrevented) return
+  const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+    'button, input, select, textarea, a[href], [tabindex]'
+  )).filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.checkVisibility())
+  const first = stops[0]
+  const last = stops.at(-1)
+  if (event.shiftKey && (event.target === first || event.target === event.currentTarget)) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && event.target === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+
 export function Modal({ title, onClose, children, footer, width = 480 }: { title: string; onClose(): void; children: ReactNode; footer?: ReactNode; width?: number }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (el && !el.contains(document.activeElement)) el.focus()
+  }, [])
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ width }} role="dialog" aria-label={title}>
+      <div className="modal" ref={panel} tabIndex={-1} style={{ width }} role="dialog" aria-modal="true" onKeyDown={keepFocus} aria-label={title}>
         <header className="modal-head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -73,7 +94,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   return (
     <div className="segmented" role="radiogroup">
       {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -111,8 +132,8 @@ export function AutoTextarea({ value, minRows = 2, ref: outer, ...rest }: Textar
 
 /** Copy button with a brief checkmark confirmation. */
 export function CopyButton({ text, html, label = 'Copy', size = 'sm', variant = 'ghost', onCopied, title, className = '' }: {
-  text: string
-  html: string
+  text: string | (() => string)
+  html: string | (() => string)
   label?: string
   size?: 'sm' | 'md' | 'lg'
   variant?: Variant
@@ -131,7 +152,7 @@ export function CopyButton({ text, html, label = 'Copy', size = 'sm', variant = 
       className={`${className} ${done ? 'copied' : ''}`}
       icon={done ? <Check size={14} /> : <Copy size={14} />}
       onClick={async () => {
-        await window.echo.copy(text, html)
+        await window.echo.copy(typeof text === 'function' ? text() : text, typeof html === 'function' ? html() : html)
         setDone(true)
         onCopied?.()
         window.clearTimeout(timer.current)

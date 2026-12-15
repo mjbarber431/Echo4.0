@@ -87,14 +87,16 @@ All three models run Anthropic's safety classifiers. Echo uses no beta features,
 
 ```bash
 npm install          # also downloads the Electron runtime
-npm run dev          # build the speech helper, then run with hot reload
-npm run dev:mock     # demo mode: built-in sample output, no Claude calls
+npm run dev          # reuse current native helpers and run with hot reload
+npm run build:native # explicitly rebuild both native helpers
+npm run dev:demo     # fresh temporary profile with 40 fictional clients and mock AI
+npm run dev:mock     # mock AI only, uses the normal profile unless ECHO_USER_DATA is set
 npm test             # unit tests (CPT rules, risk scan, prompt privacy, schemas, formatting)
 npm run package      # build release/mac-arm64/Echo.app
 npm run dist         # build a .dmg
 ```
 
-Building needs Xcode (Swift 6) for the speech helper in `native/transcriber`, which `dev`, `package` and `dist` build first (`npm run build:transcriber`). Packaging signs the app and the helper with the Developer ID found in your keychain and notarizes when Apple credentials are present in the environment.
+Building the native helpers needs Xcode (Swift 6). Development builds only run SwiftPM for missing or outdated helpers. After a toolchain change, run `npm run build:native`. Packaging and distribution always run both builds. Packaging signs the app and the helper with the Developer ID found in your keychain and notarizes when Apple credentials are present in the environment.
 
 Note: `npm run dev` and the packaged app share the "Echo Safe Storage" Keychain item. Running both on one Mac can prompt for Keychain access, so set `ECHO_USER_DATA=/some/test/folder` when developing.
 

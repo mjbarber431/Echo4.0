@@ -67,7 +67,7 @@ export function PlanChartView({ clientId, from }: { clientId: string; from?: 'cl
           <>
             <section className="chart-start-card">
               <div className="grow">
-                <h2>{ehr ? `New plan in ${ehr.name}` : 'Choose this client’s EHR first'}</h2>
+                <h2>{ehr ? `New plan in ${ehr.name}` : 'Copy treatment plan'}</h2>
                 <p className="muted small">
                   {client.planChartedAt
                     ? `Last charted${client.planChartedIn ? ` in ${client.planChartedIn}` : ''} on ${formatDateUS(client.planChartedAt.slice(0, 10))}${changed ? '; changed since.' : '; unchanged since.'}`
@@ -76,7 +76,7 @@ export function PlanChartView({ clientId, from }: { clientId: string; from?: 'cl
                     ? 'The Navigator starts a new plan, fills each field from this one (reformatted to fit the form, wording kept), and checks every part landed. Existing plans are left alone, and nothing is saved or signed.'
                     : ehr
                       ? 'Turn on the EHR Navigator in Settings › EHRs to have Claude fill it in, or copy the plan and paste it yourself.'
-                      : 'Pick their EHR on the client’s page.'}
+                      : 'Paste the plan into the EHR, or choose an EHR on the client’s page.'}
                 </p>
               </div>
               <div className="row gap">
@@ -96,7 +96,7 @@ export function PlanChartView({ clientId, from }: { clientId: string; from?: 'cl
             </section>
             {mine && <PlacePanel status={mine} onDismiss={clearPlacement} />}
             <section className="today-section">
-              <h2>What the Navigator will fill in</h2>
+              <h2>{canNavigate ? 'What the Navigator will fill in' : 'Plan details'}</h2>
               <div className="list-card plan-pieces">
                 {pieces.map((p) => (
                   <div key={p.id} className="list-row">

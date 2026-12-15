@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { openingSection, type ClientDocument, type DocSection } from '@shared/documents'
 
 /**
@@ -20,11 +20,16 @@ export function useDocTab(doc: ClientDocument | null | undefined, initial?: numb
 
 /** The document's tabs, in the main window and the presentation window alike. */
 export function DocTabs({ sections, index, onPick }: { sections: DocSection[]; index: number; onPick(i: number): void }) {
+  const current = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => current.current?.scrollIntoView({ inline: 'nearest', block: 'nearest' }), [index, sections.length])
   if (!sections.length) return null
   return (
     <nav className="viewer-parts doc-parts" aria-label="Parts of this document">
+      {sections.length > 3 && <select aria-label="Jump to section" value={index} onChange={(e) => onPick(Number(e.target.value))}>
+        {sections.map((s, i) => <option key={i} value={i}>{i + 1} · {s.label}</option>)}
+      </select>}
       {sections.map((s, i) => (
-        <button key={i} className={i === index ? 'on' : ''} onClick={() => onPick(i)} title={`${s.label}: ${s.count === 1 ? `page ${s.start + 1}` : `pages ${s.start + 1}–${s.start + s.count}`}`}>
+        <button key={i} ref={i === index ? current : undefined} aria-pressed={i === index} className={i === index ? 'on' : ''} onClick={() => onPick(i)} title={`${s.label}: ${s.count === 1 ? `page ${s.start + 1}` : `pages ${s.start + 1}–${s.start + s.count}`}`}>
           {s.label}
         </button>
       ))}
