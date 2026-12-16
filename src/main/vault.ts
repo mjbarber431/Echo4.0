@@ -71,6 +71,8 @@ export function migrateSettings(s: Settings): Settings {
   // 'minimal' was an OpenAI-only effort level.
   if ((next.reasoningEffort as string) === 'minimal') next.reasoningEffort = 'low'
   delete (next as Partial<Settings> & { liveTranscribeModel?: string }).liveTranscribeModel
+  // Custom terms fed the vocabulary checker, which was removed for inventing words.
+  delete (next as Partial<Settings> & { customVocabulary?: string }).customVocabulary
   return next
 }
 

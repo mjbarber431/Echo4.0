@@ -1,1 +1,0 @@
-../../../../vocabulary/VocabularyChecker.swift
